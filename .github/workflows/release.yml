@@ -1,0 +1,293 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (MAJOR.MINOR.PATCH). Leave empty to bump the latest patch version.'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Ensure workflow runs on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases must be created from the main branch (current ref: ${GITHUB_REF})."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Resolve release version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+
+          const parse = value => {
+            const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(value).trim());
+            return match ? match.slice(1).map(Number) : null;
+          };
+          const format = version => version.join('.');
+          const compare = (left, right) => left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+
+          const versions = new Map();
+          const addVersion = (raw, source) => {
+            const parsed = parse(raw);
+            if (!parsed) return;
+            const key = format(parsed);
+            const existing = versions.get(key);
+            if (existing) {
+              if (!existing.sources.includes(source)) existing.sources.push(source);
+            } else {
+              versions.set(key, { parsed, sources: [source] });
+            }
+          };
+
+          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          addVersion(manifest.version, 'package.json');
+
+          for (const line of execFileSync('git', ['tag', '--list'], { encoding: 'utf8' }).split(/\r?\n/)) {
+            if (line.trim()) addVersion(line.trim(), 'git tag');
+          }
+
+          const releaseJson = execFileSync('gh', [
+            'api', '--paginate', '--slurp',
+            'repos/' + process.env.GITHUB_REPOSITORY + '/releases?per_page=100'
+          ], { encoding: 'utf8', env: process.env });
+          for (const release of JSON.parse(releaseJson).flat()) addVersion(release.tag_name, 'GitHub release');
+
+          const existing = [...versions.entries()]
+            .map(([version, info]) => ({ version, parsed: info.parsed, sources: info.sources }))
+            .sort((left, right) => compare(left.parsed, right.parsed));
+          const latest = existing.at(-1);
+          const input = (process.env.INPUT_VERSION || '').trim();
+
+          let version;
+          if (input) {
+            const parsed = parse(input);
+            if (!parsed) {
+              console.error('Invalid version "' + input + '". Expected MAJOR.MINOR.PATCH, for example 0.1.1.');
+              process.exit(1);
+            }
+            const blocking = existing.filter(item => compare(item.parsed, parsed) >= 0);
+            if (blocking.length) {
+              console.error('Version ' + format(parsed) + ' cannot be released: the new version must be greater than every existing version.');
+              for (const item of blocking) {
+                console.error('  existing ' + item.version + ' (' + item.sources.join(', ') + ')');
+              }
+              process.exit(1);
+            }
+            version = format(parsed);
+          } else if (latest) {
+            version = format([latest.parsed[0], latest.parsed[1], latest.parsed[2] + 1]);
+          } else {
+            version = format(parse(manifest.version) || [0, 1, 0]);
+          }
+
+          const tag = 'v' + version;
+          console.log('Latest existing version: ' + (latest ? latest.version : 'none'));
+          console.log('Release version: ' + version);
+          console.log('Release tag: ' + tag);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\ntag=' + tag + '\n');
+          NODE
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Set package version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const version = process.env.VERSION;
+          for (const file of ['package.json', 'package-lock.json']) {
+            const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+            data.version = version;
+            if (file === 'package-lock.json' && data.packages?.['']) data.packages[''].version = version;
+            fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+          }
+          NODE
+
+      - name: Ensure Wine for Windows packaging
+        run: |
+          if ! command -v wine >/dev/null 2>&1 || ! command -v wine64 >/dev/null 2>&1 || ! dpkg -s wine32 >/dev/null 2>&1; then
+            sudo dpkg --add-architecture i386
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends wine wine64 wine32
+          fi
+          wine --version
+
+      - name: Build Linux unpacked and deb
+        env:
+          LINUX_MAINTAINER: 'Yam3tsu <davideno58@gmail.com>'
+        run: |
+          npx electron-builder --linux deb --x64 -c.linux.maintainer="$LINUX_MAINTAINER"
+          npm run check:linux
+
+      - name: Build Windows unpacked and NSIS installer
+        run: |
+          npx electron-builder --win nsis --x64
+
+      - name: Verify Windows application archive
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const asar = require('@electron/asar');
+          const source = process.cwd();
+          const archive = path.join(source, 'dist', 'win-unpacked', 'resources', 'app.asar');
+          const files = ['main.cjs', 'preload.cjs'];
+          for (const directory of ['backend', 'renderer']) {
+            for (const entry of fs.readdirSync(path.join(source, directory), { recursive: true, withFileTypes: true })) {
+              if (entry.isFile()) files.push(path.relative(source, path.join(entry.parentPath, entry.name)));
+            }
+          }
+          for (const file of files) {
+            const packaged = asar.extractFile(archive, file);
+            if (!packaged.equals(fs.readFileSync(path.join(source, file)))) {
+              throw new Error('Packaged file differs: ' + file);
+            }
+          }
+          const native = asar.listPackage(archive).filter(file => /\.(?:node|dll|so|exe)$/i.test(file));
+          if (native.length) throw new Error('Unexpected native files in Windows ASAR: ' + native.join(', '));
+          console.log('Verified ' + files.length + ' application files in the Windows package.');
+          NODE
+
+      - name: Collect release assets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          rm -rf release-assets "$RUNNER_TEMP/release-stage"
+          mkdir -p release-assets "$RUNNER_TEMP/release-stage"
+          stage="$RUNNER_TEMP/release-stage"
+
+          linux_dir="$stage/postgirl-${VERSION}-linux-x64"
+          mkdir -p "$linux_dir"
+          cp -a dist/linux-unpacked/. "$linux_dir/"
+          if [ -L "$linux_dir/chrome-sandbox" ]; then
+            rm "$linux_dir/chrome-sandbox"
+            cp -p "$linux_dir/chrome-sandbox.electron" "$linux_dir/chrome-sandbox"
+            rm -f "$linux_dir/chrome-sandbox.electron"
+          fi
+          cp LICENSE THIRD_PARTY_NOTICES.md README.md "$linux_dir/"
+          tar -C "$stage" -czf "release-assets/postgirl-${VERSION}-linux-x64.tar.gz" "postgirl-${VERSION}-linux-x64"
+          cp "dist/postgirl_${VERSION}_amd64.deb" "release-assets/postgirl_${VERSION}_amd64.deb"
+
+          windows_dir="$stage/postgirl-${VERSION}-win-x64"
+          mkdir -p "$windows_dir"
+          cp -a dist/win-unpacked/. "$windows_dir/"
+          cp LICENSE THIRD_PARTY_NOTICES.md README.md "$windows_dir/"
+          (cd "$stage" && zip -q -r -9 "$GITHUB_WORKSPACE/release-assets/postgirl-${VERSION}-win-x64.zip" "postgirl-${VERSION}-win-x64")
+          test -f "dist/Postgirl Setup ${VERSION}.exe"
+          cp "dist/Postgirl Setup ${VERSION}.exe" "release-assets/postgirl-${VERSION}-win-x64-setup.exe"
+
+          (
+            cd release-assets
+            for file in \
+              "postgirl_${VERSION}_amd64.deb" \
+              "postgirl-${VERSION}-linux-x64.tar.gz" \
+              "postgirl-${VERSION}-win-x64-setup.exe" \
+              "postgirl-${VERSION}-win-x64.zip"; do
+              sha256sum "$file" > "$file.sha256"
+            done
+          )
+          ls -lh release-assets
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          Postgirl ${VERSION} for Linux x64 and Windows x64.
+
+          ## Download
+
+          ### Linux
+
+          - \`postgirl_${VERSION}_amd64.deb\` — Debian/Ubuntu package for amd64
+          - \`postgirl_${VERSION}_amd64.deb.sha256\` — SHA-256 checksum
+          - \`postgirl-${VERSION}-linux-x64.tar.gz\` — unpacked Linux x64 desktop application
+          - \`postgirl-${VERSION}-linux-x64.tar.gz.sha256\` — SHA-256 checksum
+
+          ### Windows
+
+          - \`postgirl-${VERSION}-win-x64-setup.exe\` — NSIS installer for Windows x64 (unsigned)
+          - \`postgirl-${VERSION}-win-x64-setup.exe.sha256\` — SHA-256 checksum
+          - \`postgirl-${VERSION}-win-x64.zip\` — unpacked Windows x64 application (unsigned)
+          - \`postgirl-${VERSION}-win-x64.zip.sha256\` — SHA-256 checksum
+
+          ## Install or run
+
+          ### Linux package (recommended on Debian/Ubuntu)
+
+          \`\`\`sh
+          sudo apt install ./postgirl_${VERSION}_amd64.deb
+          postgirl
+          \`\`\`
+
+          The \`.deb\` installs the AppArmor profile and sandbox permissions for \`/opt/Postgirl/postgirl\`. Launch it with \`postgirl\` or the desktop menu, not with \`./postgirl\` from the source tree or an unpacked archive.
+
+          ### Unpacked Linux archive
+
+          \`\`\`sh
+          tar -xzf postgirl-${VERSION}-linux-x64.tar.gz
+          cd postgirl-${VERSION}-linux-x64
+          sudo chown root:root chrome-sandbox
+          sudo chmod 4755 chrome-sandbox
+          ./postgirl
+          \`\`\`
+
+          The two \`sudo\` commands are needed once after extraction on systems with restricted unprivileged user namespaces (for example Ubuntu 24.04+). Without them Chromium rejects the non-root \`chrome-sandbox\` helper. Alternatively, install the \`.deb\` package.
+
+          ### Windows
+
+          Installer: run \`postgirl-${VERSION}-win-x64-setup.exe\` and launch Postgirl.
+
+          Archive: extract \`postgirl-${VERSION}-win-x64.zip\` and run \`Postgirl.exe\`.
+
+          Keep the files in unpacked directories together. Git must be on \`PATH\` to use shared Git workspaces.
+
+          ## Notes
+
+          - Linux x64 and Windows x64 builds created from the \`${TAG}\` release on the \`main\` branch.
+          - Postgirl is licensed under GPL-3.0-only. Electron, Chromium and third-party notices are included in the packages and repository.
+          - Linux builds use Electron's sandbox without disabling it. The \`.deb\` configures the sandbox automatically; the unpacked archive requires the one-time ownership/permission step above on restricted Linux systems.
+          - Windows builds are generated on Linux and static-verified (application files match the source, no native modules). Native Windows runtime is not tested by this workflow, and the Windows binaries are not code-signed, so SmartScreen may warn.
+          EOF
+          RELEASE_COMMIT="$(git rev-parse HEAD)"
+          gh release create "$TAG" release-assets/* \
+            --target "$RELEASE_COMMIT" \
+            --title "Postgirl ${VERSION}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest
+          gh release view "$TAG" --json url,assets --jq '{url, assets: [.assets[].name]}'
