@@ -1,0 +1,40 @@
+# Dependencies and packaging output
+node_modules/
+dist/
+out/
+release/
+
+# Local profiles, credentials and backups
+.env
+.env.*
+!.env.example
+local-store.json*
+postgirl-backup-*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs, caches and coverage
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+coverage/
+coverage.lcov
+.nyc_output/
+
+# Editor and OS files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+.history/
+.DS_Store
+Thumbs.db
+Desktop.ini

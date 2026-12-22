@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' http: https: ws: wss:; img-src 'self' data:; worker-src 'self'; object-src 'none';">
+  <title>Postgirl</title>
+  <link rel="icon" type="image/png" href="/postgirl.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/response.css">
+  <link rel="stylesheet" href="/preview.css">
+  <link rel="stylesheet" href="/cookie.css">
+  <link rel="stylesheet" href="/workbench.css">
+  <link rel="stylesheet" href="/workspace-git.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img class="brand-mark" src="/postgirl.png" width="30" height="30" alt="">Postgirl</div>
+    <div class="workspace-heading">
+      <select id="workspaceSelect" aria-label="Workspace"></select>
+      <button id="newWorkspaceButton" title="New workspace" aria-label="New workspace">＋</button>
+      <button id="gitWorkspaceButton" title="Git workspaces" aria-label="Git workspaces">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="4" r="2"/><circle cx="5" cy="16" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 6v8m10-8c0 6-10 2-10 8"/></svg>
+        <span id="gitWorkspaceLabel">Share</span>
+      </button>
+      <button id="manageWorkspaceButton" title="Workspace options" aria-label="Manage workspace">⋯</button>
+    </div>
+    <nav class="tool-nav" aria-label="Workspace views">
+      <button data-tool="client" aria-pressed="true">API Client</button>
+      <button data-tool="mcp" aria-pressed="false">MCP</button>
+    </nav>
+    <div class="top-actions">
+      <select id="environmentSelect" aria-label="Environment"></select>
+      <details class="action-menu">
+        <summary>Variables</summary>
+        <div>
+          <button id="newEnvironmentButton">New environment</button>
+          <button id="editEnvironmentButton">Edit environment</button>
+          <button id="exportEnvironmentButton">Export environment</button>
+          <button id="editCollectionVariablesButton">Collection variables</button>
+          <button id="editGlobalsButton">Edit Globals</button>
+          <button id="exportGlobalsButton">Export Globals</button>
+        </div>
+      </details>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-tools">
+        <button id="newRequestButton" title="New request (Ctrl+T)">＋ New request</button>
+        <details class="action-menu">
+          <summary>Import</summary>
+          <div>
+            <button id="importButton">Collection, API or data file</button>
+            <button id="importCurlButton">cURL command</button>
+            <button id="importBackupButton">Restore backup</button>
+          </div>
+        </details>
+      </div>
+      <nav class="side-nav" aria-label="Browse workspace">
+        <button data-side="collections" aria-pressed="true">Collections</button>
+        <button data-side="history" aria-pressed="false">History</button>
+        <button data-side="flows" aria-pressed="false">Flows</button>
+      </nav>
+      <section id="collectionsPane" class="side-pane">
+        <div class="filter-row">
+          <input type="search" id="collectionSearch" aria-label="Filter collections" placeholder="Filter collections" title="Filter by name, method or URL (Ctrl+K)">
+          <button id="newCollectionButton" title="New collection" aria-label="New collection">＋</button>
+          <button id="newFolderButton" title="New folder" aria-label="New folder">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path id="folderOutline" d="M3 2.5h3l2.25 2H13A1.5 1.5 0 0 1 14.5 6v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12V4A1.5 1.5 0 0 1 3 2.5Z M1.5 6.5H6l2.25-2"/>
+              <path d="M6 9h4M8 7v4" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <template id="collectionFolderLabel">
+          <button type="button" class="folder-name">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
+              <use href="#folderOutline"/>
+            </svg>
+            <span></span>
+          </button>
+        </template>
+        <div id="collectionList" class="collection-list"></div>
+      </section>
+      <section id="historyPane" class="side-pane hidden">
+        <div class="filter-row">
+          <input type="search" id="historySearch" aria-label="Filter history" placeholder="Filter history">
+          <button id="clearHistory" class="quiet">Clear</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
+      <section id="flowsPane" class="side-pane hidden">
+        <div class="filter-row"><button id="newFlowButton">＋ New Flow</button></div>
+        <div class="flow-area"><div id="flowList" class="flow-list"></div></div>
+      </section>
+      <div class="sidebar-bottom">
+        <button id="apiSpecsButton" class="quiet">API specs</button>
+        <button id="manageCookiesButton" class="quiet">Cookies</button>
+        <details class="action-menu above">
+          <summary aria-label="More tools">More</summary>
+          <div>
+            <button id="secretScanButton">Scan local secrets</button>
+            <button id="exportBackupButton">Export encrypted backup</button>
+          </div>
+        </details>
+        <input id="apiSpecFile" type="file" accept="application/json,.json,application/yaml,text/yaml,.yml" hidden>
+        <input id="backupFile" type="file" accept="application/json,.json" hidden>
+        <input id="importFile" type="file" accept="application/json,.json,application/yaml,text/yaml,.yaml,.yml,application/json+har,.har,application/graphql,.graphql,.gql" hidden>
+      </div>
+      <button type="button" class="privacy-note" id="workspaceSyncStatus"><span class="dot"></span><span id="workspaceSyncText">Local workspace</span></button>
+    </aside>
+    <main class="main">
+     <section id="clientView">
+      <div class="sheet-bar">
+        <div role="tablist" aria-label="Open requests" id="openRequests"></div>
+        <button id="openDraft" aria-label="New request tab" title="New request (Ctrl+T)">＋</button>
+        <details class="action-menu">
+          <summary aria-label="Tab options">⋯</summary>
+          <div>
+            <button id="closeOthers">Close other tabs</button>
+            <button id="closeAll">Close all tabs</button>
+            <button id="reopenTab">Reopen closed tab</button>
+          </div>
+        </details>
+      </div>
+      <div class="request-title-row">
+        <div class="breadcrumb"><span id="requestPath"></span><input id="requestNameInput" placeholder="Request name" aria-label="Request name"><span hidden id="requestName"></span></div>
+        <div class="request-actions">
+          <button id="saveButton" title="Save request (Ctrl+S)">Save</button>
+          <button id="runButton" class="quiet">Run collection</button>
+          <button id="performanceButton" class="quiet">Performance</button>
+          <button id="layoutButton" class="quiet" title="Change request and response layout" aria-label="Stack request and response"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M12 4v16"/></svg></button>
+          <details class="action-menu">
+            <summary aria-label="More request actions">⋯</summary>
+            <div>
+              <button id="duplicateRequestButton" disabled>Duplicate request</button>
+              <button id="exportButton">Export collection</button>
+              <button id="runnerHistoryButton">Run history</button>
+              <button id="exportRunnerReportButton" class="hidden">Export run report</button>
+              <button id="runnerDataButton">Load runner data</button>
+              <button id="clearRunnerDataButton" class="hidden">Clear data</button>
+              <input id="runnerDataFile" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+              <button id="addToFlowButton" disabled>Add to Flow</button>
+              <button id="runFlowButton" disabled>Run Flow</button>
+              <button id="performanceHistoryButton">Performance history</button>
+              <button id="deleteRequestButton">Delete saved request</button>
+            </div>
+          </details>
+        </div>
+      </div>
+      <section class="request-bar">
+        <select id="method" aria-label="Request method">
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+          <option value="PUT">PUT</option>
+          <option value="PATCH">PATCH</option>
+          <option value="DELETE">DELETE</option>
+          <option value="HEAD">HEAD</option>
+          <option value="OPTIONS">OPTIONS</option>
+          <option value="WEBSOCKET">WEBSOCKET</option>
+          <option value="GRPC">gRPC</option>
+          <option value="MQTT">MQTT</option>
+        </select>
+        <input id="url" type="text" spellcheck="false" aria-label="Request URL or cURL command" placeholder="Enter URL or paste cURL" autocomplete="off">
+        <button id="sendButton" class="primary" title="Send request (Ctrl+Enter)">Send</button>
+        <button id="cancelSend" class="hidden">Cancel</button>
+      </section>
+      <div class="editor-grid" id="panels">
+        <section class="editor-card">
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="query">Params</button>
+            <button class="tab" data-tab="headers">Headers</button>
+            <button class="tab" data-tab="auth">Auth</button>
+            <button class="tab" data-tab="body">Body</button>
+            <button class="tab" data-tab="scripts">Scripts</button>
+            <button class="tab" data-tab="settings">Settings</button>
+            <button class="tab" data-tab="graphql">GraphQL</button>
+            <button class="tab" data-tab="grpc">gRPC</button>
+            <button class="tab" data-tab="mqtt">MQTT</button>
+            <button class="tab" data-tab="mock">Mock</button>
+          </div>
+          <div class="tab-panel hidden" data-panel="settings">
+            <label for="requestFolder">Folder</label>
+            <select id="requestFolder" aria-label="Request folder"><option value="">Collection root</option></select>
+            <label for="requestTimeout">Request timeout in milliseconds</label>
+            <input id="requestTimeout" type="number" min="1000" max="120000" step="1" value="30000">
+            <label class="checkbox-label"><input id="followRedirects" type="checkbox" checked> Follow HTTP redirects</label>
+            <label class="checkbox-label"><input id="disableCookies" type="checkbox"> Disable cookie jar for this request</label>
+            <p class="hint-block">HTTP timeout range is 1–120 seconds. Client certificate requests always reject redirects.</p>
+          </div>
+          <div class="tab-panel hidden" data-panel="headers">
+            <div class="preset-actions">
+              <select id="headerPreset" aria-label="Header preset"></select>
+              <button type="button" class="quiet" id="applyPreset" disabled>Apply</button>
+              <button type="button" class="quiet" id="newPreset">New preset</button>
+              <button type="button" class="quiet" id="editPreset" disabled>Edit</button>
+              <button type="button" class="quiet" id="removePreset" disabled>Delete</button>
+            </div>
+            <label for="headers">Headers <span class="hint">JSON object</span></label>
+            <textarea id="headers" spellcheck="false" placeholder='{"Accept":"application/json"}'>{}</textarea>
+          </div>
+          <div class="tab-panel" data-panel="query">
+            <div class="pair-heading"><label>Query parameters</label><button id="addQueryButton" class="quiet">＋ Add parameter</button></div>
+            <div class="pair-header"><span>Key</span><span>Value</span><span>On</span><span></span></div>
+            <div id="queryRows" class="pair-list"></div>
+            <p class="hint-block">Enabled parameters are appended to the URL when the request is sent.</p>
+          </div>
+          <div class="tab-panel hidden" data-panel="auth">
+            <label for="authType">Authorization</label>
+            <select id="authType"><option value="none">No Auth</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option><option value="digest">Digest Auth</option><option value="jwt">JWT Bearer</option><option value="apikey">API Key</option><option value="awsv4">AWS Signature</option><option value="edgegrid">Akamai EdgeGrid</option><option value="hawk">Hawk Authentication</option><option value="oauth1">OAuth 1.0</option><option value="oauth2">OAuth 2.0 (Client Credentials)</option><option value="oauth2code">OAuth 2.0 (Authorization Code + PKCE)</option><option value="mtls">TLS Client Certificate (mTLS)</option></select>
+            <div id="authFields" class="auth-fields"></div>
+          </div>
+          <div class="tab-panel hidden" data-panel="body">
+            <label for="bodyMode">Body type</label>
+            <select id="bodyMode"><option value="raw">Raw</option><option value="binary">Binary file</option><option value="urlencoded">x-www-form-urlencoded</option><option value="formdata">form-data</option></select>
+            <div id="rawBodyFields"><label for="body">Raw body <span class="hint">Text, JSON, XML, or other content</span></label><textarea id="body" class="body-editor" spellcheck="false" placeholder='{"example":true}'></textarea></div>
+            <div id="binaryBodyFields" class="hidden"><label for="binaryFile">Binary file <span id="binaryFileName" class="hint">Select a file (maximum 10 MiB)</span></label><input id="binaryFile" type="file" data-file-base64="" data-file-name="" data-file-content-type=""><label for="binaryContentType">Binary content type</label><input id="binaryContentType" placeholder="application/octet-stream"></div>
+            <div id="formBodyFields" class="hidden">
+              <div class="pair-heading"><label>Form fields</label><button id="addBodyFieldButton" class="quiet">＋ Add field</button></div>
+              <div class="pair-header form-pair-header"><span>Key</span><span>Type</span><span>Value / file</span><span>On</span><span></span></div>
+              <div id="bodyRows" class="pair-list"></div>
+            </div>
+          </div>
+          <div class="tab-panel hidden" data-panel="graphql">
+            <label for="graphqlQuery">GraphQL query</label>
+            <textarea id="graphqlQuery" class="body-editor" spellcheck="false" placeholder="query { ... }"></textarea>
+            <label for="graphqlVariables">Variables <span class="hint">JSON object</span></label>
+            <textarea id="graphqlVariables" spellcheck="false" placeholder="{}">{}</textarea>
+          </div>
+          <div class="tab-panel hidden" data-panel="grpc">
+            <label for="grpcService">Service <span class="hint">package.Service</span></label>
+            <input id="grpcService" placeholder="example.Greeter">
+            <label for="grpcMethod">RPC method</label>
+            <input id="grpcMethod" placeholder="SayHello">
+            <label for="grpcProto">Protocol buffer definition</label>
+            <textarea id="grpcProto" class="script-editor" spellcheck="false" placeholder="syntax = &quot;proto3&quot;;\npackage example;\nservice Greeter { rpc SayHello (Request) returns (Reply); }"></textarea>
+            <label for="grpcProtoDependencies">Imported proto files <span class="hint">Choose a folder containing up to 32 dependencies</span></label>
+            <input id="grpcProtoDependencies" type="file" multiple webkitdirectory class="hidden">
+            <div class="grpc-dependency-controls"><button id="grpcProtoDependenciesButton" type="button">Choose dependency folder</button><button id="grpcProtoDependenciesClear" type="button" class="quiet">Clear</button><span id="grpcProtoDependenciesStatus" class="hint">No dependencies selected</span></div>
+            <label for="grpcMessage">Request message(s) <span class="hint">JSON object, or an array for client/bidirectional streaming (max 1,000)</span></label>
+            <textarea id="grpcMessage" spellcheck="false" placeholder="{}">{}</textarea>
+            <label for="grpcMetadata">Metadata <span class="hint">JSON object</span></label>
+            <textarea id="grpcMetadata" spellcheck="false" placeholder="{}">{}</textarea>
+            <label class="checkbox-label"><input id="grpcTls" type="checkbox" checked> TLS</label>
+          </div>
+          <div class="tab-panel hidden" data-panel="mqtt">
+            <label for="mqttClientId">Client ID <span class="hint">optional</span></label>
+            <input id="mqttClientId" placeholder="Generated if empty">
+            <div class="auth-fields mqtt-auth"><input id="mqttUsername" placeholder="Username"><input id="mqttPassword" type="password" placeholder="Password"></div>
+            <label for="mqttTopic">Topic</label>
+            <input id="mqttTopic" placeholder="sensors/temperature">
+            <div class="field-row mqtt-options"><label for="mqttQos">QoS</label><select id="mqttQos"><option value="0">0 · at most once</option><option value="1">1 · at least once</option><option value="2">2 · exactly once</option></select><label class="checkbox-label"><input id="mqttRetain" type="checkbox"> Retain</label></div>
+            <label for="mqttPayload">Message</label>
+            <textarea id="mqttPayload" class="body-editor" spellcheck="false" placeholder="Message payload"></textarea>
+            <div class="mqtt-actions"><button id="mqttConnect" class="quiet">Connect</button><button id="mqttSubscribe" class="quiet" disabled>Subscribe</button><button id="mqttPublish" class="quiet" disabled>Publish</button><button id="mqttDisconnect" class="quiet" disabled>Disconnect</button></div>
+            <div id="mqttState" class="hint-block">Disconnected</div>
+          </div>
+          <div class="tab-panel hidden" data-panel="scripts">
+            <div class="script-scopes"><span class="muted">Inherited scripts</span><div id="scriptParents"></div></div>
+            <div class="script-pair">
+              <label>Pre-request<textarea id="preRequest" class="script-editor" spellcheck="false" placeholder="pm.request.headers.upsert({ key: 'Accept', value: 'application/json' })"></textarea></label>
+              <label>Post-response tests<textarea id="tests" class="script-editor" spellcheck="false" placeholder="pm.test('Success', () => pm.response.to.be.success)"></textarea></label>
+            </div>
+            <p class="hint-block">Review scripts before running them. They can send requests. Each phase runs collection, folder and request scripts in order. Use pm.execution.skipRequest() before sending or pm.execution.setNextRequest(name) in the runner.</p>
+          </div>
+          <div class="tab-panel hidden" data-panel="mock">
+            <div class="mock-example-toolbar"><label for="mockExampleSelect">Local response examples</label><select id="mockExampleSelect" aria-label="Mock response example"></select><button id="addMockExampleButton" class="quiet">＋ Add</button><button id="deleteMockExampleButton" class="quiet">Delete</button></div>
+            <p class="hint-block">Named responses are served from this device. Choose an example with `?example=ID` on the local mock URL.</p>
+            <label for="mockMatch">Incoming request match rules <span class="hint">JSON · headers, body subset, JSONPath (`$.field`, `[index]`, `[*]` with scalar, `{all:value}`, or `{none:value}`), or safe regex</span></label>
+            <textarea id="mockMatch" rows="4" spellcheck="false" placeholder='{"regex":{"headers":{"x-tenant":"^blue-[A-Z]{1,4}$"},"body":"invoice"}}'>{}</textarea>
+            <label for="mockStatus">Status code</label>
+            <input id="mockStatus" type="number" min="100" max="599" value="200" placeholder="Status code">
+            <textarea id="mockHeaders" spellcheck="false" placeholder='{"content-type":"application/json"}'>{"content-type":"application/json"}</textarea>
+            <textarea id="mockBody" class="body-editor" spellcheck="false" placeholder='{"mock":true}'></textarea>
+            <div id="mockUrl" class="mock-url">Save this request to get a local mock URL.</div>
+          </div>
+        </section>
+        <div id="splitter" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical" aria-valuenow="50" aria-valuemin="30" aria-valuemax="70"></div>
+        <section class="response-card">
+          <div class="section-heading"><div><span class="section-title">Response</span><span id="responseSummary" class="muted">Send a request to see the response</span></div><button id="copyResponseButton" class="quiet">Copy</button></div>
+          <div id="responseMeta" class="response-meta"></div>
+          <div id="performanceBreakdown" class="hidden"></div>
+          <div id="socketControls" class="socket-controls hidden"><input id="socketMessage" placeholder="Text message to send" autocomplete="off"><button id="socketSend" class="quiet">Send message</button><button id="socketClose" class="quiet">Disconnect</button></div>
+          <div class="response-tabs"><button type="button" class="tab active" data-response-tab="body">Body</button><button type="button" class="tab" data-response-tab="preview">Preview</button><button type="button" class="tab" data-response-tab="cookies">Cookies</button><button type="button" class="tab" data-response-tab="headers">Headers</button><button type="button" class="tab" data-response-tab="tests">Test Results</button></div>
+          <div id="responseBodyModes" class="response-body-modes hidden" aria-label="JSON body view">
+            <button type="button" class="quiet active" data-body-mode="pretty">Pretty</button>
+            <button type="button" class="quiet" data-body-mode="raw">Raw</button>
+            <button type="button" class="quiet" data-body-mode="visualize">Visualize</button>
+          </div>
+          <div id="jsonTreeTools" class="json-tree-tools hidden" aria-label="JSON tree controls">
+            <input id="jsonTreeSearch" type="search" aria-label="Search JSON keys and values" placeholder="Search keys and values">
+            <button id="jsonTreeExpandAll" type="button" class="quiet">Expand all</button>
+            <button id="jsonTreeCollapseAll" type="button" class="quiet">Collapse all</button>
+          </div>
+          <pre id="responseBody" class="response-body">No response yet</pre>
+          <div id="responseJsonTree" class="response-json-tree hidden"></div>
+          <div id="responsePreview" class="response-preview hidden"></div>
+          <div id="testResults" class="test-results hidden"></div>
+        </section>
+      </div>
+      <div class="client-footer">
+        <span id="tabHint">Ctrl+Enter to send</span>
+        <div class="code-controls">
+        <select id="codeSnippetTarget" class="snippet-shell-select" aria-label="Code snippet language and variant">
+          <option value="curl.posix">cURL · POSIX</option>
+          <option value="curl.powershell">cURL · PowerShell</option>
+          <option value="csharp.httpclient">C# · HttpClient</option><option value="csharp.restsharp">C# · RestSharp</option>
+          <option value="dart.dio">Dart · dio</option><option value="dart.http">Dart · http</option>
+          <option value="go.native">Go · Native</option><option value="http.http">HTTP · HTTP message</option>
+          <option value="java.okhttp">Java · OkHttp</option><option value="java.unirest">Java · Unirest</option>
+          <option value="javascript.fetch">JavaScript · Fetch</option><option value="javascript.xhr">JavaScript · XHR</option><option value="javascript.jquery">JavaScript · jQuery</option>
+          <option value="kotlin.okhttp">Kotlin · Okhttp</option><option value="c.libcurl">C · libcurl</option>
+          <option value="nodejs.axios">Node.js · Axios</option><option value="nodejs.native">Node.js · Native</option><option value="nodejs.request">Node.js · Request</option><option value="nodejs.unirest">Node.js · Unirest</option>
+          <option value="objective-c.nsurlsession">Objective-C · NSURLSession</option><option value="ocaml.cohttp">OCaml · Cohttp</option>
+          <option value="php.curl">PHP · cURL</option><option value="php.guzzle">PHP · Guzzle</option><option value="php.http-request2">PHP · HTTP_Request2</option><option value="php.pecl-http">PHP · pecl_http</option>
+          <option value="postgirl-cli.collection">Postgirl CLI · Collection</option>
+          <option value="external-cli.collection">External CLI · Collection v2.1</option><option value="powershell.restmethod">PowerShell · RestMethod</option>
+          <option value="python.requests">Python · Requests</option><option value="python.http-client">Python · http.client</option>
+          <option value="r.httr">R · httr</option><option value="r.rcurl">R · RCurl</option><option value="ruby.net-http">Ruby · Net::HTTP</option><option value="rust.reqwest">Rust · reqwest</option>
+          <option value="shell.httpie">Shell · HTTPie</option><option value="shell.wget">Shell · wget</option><option value="swift.urlsession">Swift · URLSession</option>
+        </select>
+        <button id="codeSnippetButton" class="quiet">Code snippet</button>
+        </div>
+      </div>
+     </section>
+      <section id="mcpView" class="mcp-card hidden">
+        <div class="section-heading"><div><span class="section-title">MCP Client</span><span class="muted">Connect to user configured servers</span></div><button id="mcpNewButton" class="quiet">＋ Add server</button></div>
+        <div class="mcp-layout">
+          <div class="mcp-config">
+            <div class="mcp-server-list"><label>Saved servers</label><div id="mcpServerList" class="mcp-list"><span class="empty">No MCP servers configured.</span></div></div>
+            <div class="mcp-form">
+              <label for="mcpName">Server name</label><input id="mcpName" placeholder="Local tools">
+              <label for="mcpTransport">Transport</label>
+              <select id="mcpTransport"><option value="stdio">Local process · stdio</option><option value="http">Streamable HTTP</option><option value="sse">Legacy HTTP + SSE</option></select>
+              <div id="mcpStdioFields">
+                <label for="mcpCommand">Command</label><input id="mcpCommand" placeholder="node">
+                <label for="mcpArgs">Arguments <span class="hint">JSON array</span></label><textarea id="mcpArgs" rows="3" placeholder='["server.js"]'>[]</textarea>
+                <label for="mcpCwd">Working directory <span class="hint">optional</span></label><input id="mcpCwd" placeholder="/path/to/server">
+                <label for="mcpEnv">Environment <span class="hint">JSON object · encrypted at rest</span></label><textarea id="mcpEnv" rows="3" placeholder='{"API_TOKEN":"..."}'>{}</textarea>
+              </div>
+              <div id="mcpHttpFields" class="hidden">
+                <label for="mcpUrl">Server URL</label><input id="mcpUrl" placeholder="http://127.0.0.1:3000/mcp">
+                <label for="mcpHeaders">Headers <span class="hint">JSON object · encrypted at rest</span></label><textarea id="mcpHeaders" rows="3" placeholder='{"Authorization":"Bearer ..."}'>{}</textarea>
+              </div>
+              <button id="mcpSaveButton" class="primary">Save server locally</button>
+              <p id="mcpFormHint" class="hint-block">stdio launches the configured process. Network connections are made only when you connect to a server you configured.</p>
+            </div>
+          </div>
+          <div class="mcp-browser">
+            <div class="mcp-browser-head"><div><strong id="mcpActiveName">No server selected</strong><span id="mcpStatus" class="muted">Disconnected</span></div><button id="mcpDisconnectButton" class="quiet" disabled>Disconnect</button></div>
+            <div class="mcp-content-grid">
+              <section><h3>Tools</h3><div id="mcpTools" class="mcp-items"><span class="empty">Connect to a server to list tools.</span></div></section>
+              <section><h3>Resources</h3><div id="mcpResources" class="mcp-items"><span class="empty">No resources loaded.</span></div></section>
+              <section><h3>Prompts</h3><div id="mcpPrompts" class="mcp-items"><span class="empty">No prompts loaded.</span></div></section>
+            </div>
+            <label for="mcpOutput">MCP result</label><pre id="mcpOutput" class="mcp-output">Tool, resource and prompt results appear here.</pre>
+          </div>
+        </div>
+      </section>
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+  </div>
+  <div id="workspaceGitBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="workspaceGitTitle">
+    <form class="dialog-card repo-dialog" id="workspaceGitForm">
+      <header class="repo-row"><h2 id="workspaceGitTitle">Git workspaces</h2><button type="button" class="repo-close" id="closeWorkspaceGit" aria-label="Close">×</button></header>
+      <nav class="repo-modes" aria-label="Workspace actions">
+        <button type="button" data-repo-mode="current">Share current</button>
+        <button type="button" data-repo-mode="create">New Git workspace</button>
+        <button type="button" data-repo-mode="import">Add clone</button>
+      </nav>
+      <p id="repoIntro"></p>
+      <div id="repoCurrent" class="hidden">
+        <div class="repo-row"><strong id="repoCurrentStatus"></strong><button type="button" class="quiet" id="syncWorkspace">Sync now</button></div>
+        <div id="repoLocation"></div>
+        <div id="repoLastSync"></div>
+        <button type="button" id="reviewWorkspaceConflicts" class="hidden"></button>
+      </div>
+      <label id="repoNameRow">Workspace name<input autocomplete="off" id="repoName" maxlength="160" placeholder="My team"></label>
+      <div id="repoDirectoryRow">
+        <label for="repoDirectory">Repository folder</label>
+        <div class="repo-path"><input autocomplete="off" id="repoDirectory" spellcheck="false"><button type="button" id="browseRepository" class="quiet">Browse…</button></div>
+      </div>
+      <label id="repoRemoteRow">Remote <span class="muted">origin</span><input id="repoRemote" autocomplete="off" spellcheck="false" placeholder="Optional · HTTPS, SSH or absolute path"></label>
+      <p id="repoDisclosure"></p>
+      <p role="alert" class="repo-error" id="workspaceGitError"></p>
+      <div class="dialog-actions">
+        <button type="button" class="quiet hidden" id="disconnectWorkspaceRemote">Disconnect remote</button>
+        <button type="submit" class="primary" id="submitWorkspaceGit">Share workspace</button>
+      </div>
+    </form>
+  </div>
+  <div class="dialog-backdrop hidden" id="workspaceConflictBackdrop" role="dialog" aria-modal="true" aria-labelledby="conflictTitle">
+    <section class="repo-comparison">
+      <header class="repo-row">
+        <div><h2 id="conflictTitle">Resolve Git conflicts</h2><span class="muted" id="conflictProgress"></span></div>
+        <select id="conflictList" aria-label="Conflicting item"></select>
+        <button type="button" class="repo-close" id="closeComparison" aria-label="Close comparison">×</button>
+      </header>
+      <div id="conflictSummary"></div>
+      <div id="conflictPanes"></div>
+      <footer class="repo-row">
+        <span id="conflictError" class="repo-error" role="alert"></span>
+        <button id="conflictPrevious" type="button">Previous</button>
+        <button id="conflictNext" type="button">Next</button>
+        <button id="resolveWorkspaceConflicts" type="button" class="primary">Merge and sync</button>
+      </footer>
+    </section>
+  </div>
+  <div id="dialogBackdrop" class="dialog-backdrop hidden">
+    <form id="dialogForm" class="dialog-card">
+      <h2 id="dialogTitle">Dialog</h2>
+      <p id="dialogMessage"></p>
+      <input id="dialogInput" autocomplete="off">
+      <textarea id="dialogTextarea" class="hidden" spellcheck="false" aria-label="Multiline input"></textarea>
+      <div class="dialog-actions"><button id="dialogCancel" type="button" class="quiet">Cancel</button><button id="dialogSubmit" type="submit" class="primary">Continue</button></div>
+    </form>
+  </div>
+  <div id="presetBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="presetTitle">
+    <form class="dialog-card" id="presetForm">
+      <h2 id="presetTitle">Header preset</h2>
+      <label>Name<input id="presetName" maxlength="200" required></label>
+      <label>Headers as JSON rows<textarea id="presetHeaders" spellcheck="false" required></textarea></label>
+      <p>Each row needs a key and value. Set enabled to false to skip a row. Applying a preset keeps headers already in the request.</p>
+      <div class="dialog-actions"><button type="button" class="quiet" id="presetCancel">Cancel</button><button type="submit" class="primary">Save preset</button></div>
+    </form>
+  </div>
+  <div id="sharedScriptsBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sharedScriptsTitle">
+    <form id="sharedScriptsForm" class="dialog-card shared-scripts">
+      <h2 id="sharedScriptsTitle">Shared scripts</h2>
+      <p>These scripts run for all HTTP requests in this scope, including requests in nested folders.</p>
+      <div class="script-pair">
+        <label>Pre-request<textarea id="sharedPreRequest" spellcheck="false"></textarea></label>
+        <label>Post-response tests<textarea id="sharedTests" spellcheck="false"></textarea></label>
+      </div>
+      <div class="dialog-actions"><button type="button" class="quiet" id="sharedScriptsCancel">Cancel</button><button type="submit" class="primary">Save scripts</button></div>
+    </form>
+  </div>
+  <div id="runnerHistoryBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="runnerHistoryTitle">
+    <section class="dialog-card performance-history-dialog">
+      <h2 id="runnerHistoryTitle">Collection run history</h2>
+      <p>Last 50 runs in this workspace. Summaries omit request content, test messages and data rows.</p>
+      <div id="runnerHistoryList" class="performance-history-list" aria-live="polite"></div>
+      <div class="dialog-actions"><button type="button" class="quiet" id="runnerHistoryClose">Close</button></div>
+    </section>
+  </div>
+  <div id="runnerBackdrop" class="dialog-backdrop hidden">
+    <form id="runnerForm" class="dialog-card runner-dialog">
+      <h2>Collection runner</h2>
+      <p>Choose which saved requests to run and set the pause between requests.</p>
+      <label class="runner-select-all"><input id="runnerSelectAll" type="checkbox" checked> Select all requests</label>
+      <div id="runnerRequestList" class="runner-request-list"></div>
+      <label class="runner-select-all"><input id="runnerStopOnFailure" type="checkbox"> Stop on the first request error or failed test</label>
+      <label for="runnerDelay">Delay between requests (ms)</label>
+      <input id="runnerDelay" type="number" min="0" max="30000" step="1" value="0">
+      <div class="dialog-actions"><button id="runnerCancel" type="button" class="quiet">Cancel</button><button type="submit" class="primary">Run</button></div>
+    </form>
+  </div>
+  <div id="performanceBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="performanceTitle">
+    <form id="performanceForm" class="dialog-card performance-dialog">
+      <h2 id="performanceTitle">Local performance run</h2>
+      <p>Set the load profile and its control points. Times are percentages of the run duration.</p>
+      <label for="performanceScope">Requests to repeat</label>
+      <select id="performanceScope"><option value="editor">Current request in editor</option><option value="collection">Saved requests in this collection</option></select>
+      <div id="performanceRequests" class="runner-request-list hidden"></div>
+      <div class="performance-options"><label for="performanceMaxUsers">Maximum virtual users<input id="performanceMaxUsers" type="number" min="1" max="100" step="1" value="5"></label><label for="performanceDuration">Duration (seconds)<input id="performanceDuration" type="number" min="1" max="30" step="0.1" value="10"></label></div>
+      <label for="performanceProfileType">Load profile</label>
+      <select id="performanceProfileType"><option value="fixed">Fixed</option><option value="ramp-up">Ramp-up</option><option value="spike">Spike</option><option value="peak">Peak</option></select>
+      <label for="performanceDatasetDistribution">Data file distribution</label>
+      <select id="performanceDatasetDistribution"><option value="ordered">Ordered</option><option value="random">Random</option><option value="sequential">Sequential</option><option value="round-robin">Round-robin</option></select>
+      <div class="performance-dataset-controls"><button id="performanceDataButton" type="button" class="quiet">Load JSON/CSV data</button><button id="performanceClearDataButton" type="button" class="quiet hidden">Clear data</button><input id="performanceDataFile" type="file" accept=".json,.csv,application/json,text/csv" hidden></div>
+      <p id="performanceDataSummary" class="performance-data-summary">No dataset loaded; the saved request uses current Collection and Environment values.</p>
+      <div class="performance-point-heading"><span>Control point</span><span>Time (%)</span><span>Users</span></div>
+      <div id="performancePointList" class="performance-point-list"></div>
+      <div class="dialog-actions"><button id="performanceCancel" type="button" class="quiet">Cancel</button><button type="submit" class="primary">Run</button></div>
+    </form>
+  </div>
+  <div id="performanceHistoryBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="performanceHistoryTitle">
+    <section class="dialog-card performance-history-dialog">
+      <h2 id="performanceHistoryTitle">Local performance history</h2>
+      <p>Reports are stored on this device and separated by workspace.</p>
+      <div id="performanceHistoryStatus" class="muted" role="status"></div>
+      <div class="performance-history-toolbar"><span id="performanceCompareSelection" class="muted">Select 2–5 reports to compare.</span><button id="performanceCompareButton" type="button" class="quiet" disabled>Compare selected</button></div>
+      <div id="performanceHistoryList" class="performance-history-list"></div>
+      <section id="performanceComparison" class="performance-comparison hidden" aria-labelledby="performanceComparisonTitle">
+        <div class="performance-comparison-heading"><h3 id="performanceComparisonTitle">Run comparison</h3><button id="performanceComparisonClose" type="button" class="quiet">Close comparison</button></div>
+        <div id="performanceComparisonMetrics" class="performance-comparison-metrics"></div>
+        <div id="performanceComparisonCharts" class="performance-comparison-charts"></div>
+      </section>
+      <div class="dialog-actions"><button id="performanceHistoryClose" type="button" class="quiet">Close</button></div>
+    </section>
+  </div>
+  <div id="apiSpecBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apiSpecTitle">
+    <section class="dialog-card api-spec-dialog">
+      <h2 id="apiSpecTitle">Local API specifications</h2>
+      <p>Import OpenAPI or Swagger documents to keep them in this workspace and generate linked Collections.</p>
+      <button id="apiSpecImportButton" type="button" class="quiet">Import OpenAPI/Swagger</button>
+      <div id="apiSpecStatus" class="muted" role="status"></div>
+      <div id="apiSpecList" class="api-spec-list"></div>
+      <div class="dialog-actions"><button id="apiSpecClose" type="button" class="quiet">Close</button></div>
+    </section>
+  </div>
+  <div id="cookieBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cookieTitle">
+    <section class="dialog-card cookie-dialog">
+      <h2 id="cookieTitle">Manage Cookies</h2>
+      <p>Cookies stay on this device. Matching cookies are sent automatically to HTTP requests unless the request disables the jar.</p>
+      <form id="cookieForm" class="cookie-form">
+        <input id="cookieEditKey" type="hidden">
+        <label for="cookieUrl">Request URL <input id="cookieUrl" type="url" placeholder="https://api.example.com/" required></label>
+        <div class="cookie-form-grid">
+          <label for="cookieName">Name <input id="cookieName" autocomplete="off" required></label>
+          <label for="cookieValue">Value <input id="cookieValue" autocomplete="off"></label>
+          <label for="cookieDomain">Domain <input id="cookieDomain" placeholder="Host only when empty"></label>
+          <label for="cookiePath">Path <input id="cookiePath" value="/" required></label>
+          <label for="cookieExpires">Expires <input id="cookieExpires" type="datetime-local"></label>
+          <label for="cookieSameSite">SameSite <select id="cookieSameSite"><option value="">Unspecified</option><option value="strict">Strict</option><option value="lax">Lax</option><option value="none">None</option></select></label>
+        </div>
+        <div class="cookie-flags"><label><input id="cookieHostOnly" type="checkbox" checked> Host only</label><label><input id="cookieSecure" type="checkbox"> Secure</label><label><input id="cookieHttpOnly" type="checkbox"> HttpOnly</label></div>
+        <div class="cookie-form-actions"><button id="cookieCancelEdit" type="button" class="quiet hidden">Cancel edit</button><button type="submit" class="primary">Save cookie</button></div>
+      </form>
+      <div id="cookieStatus" class="muted" role="status"></div>
+      <div id="cookieList" class="cookie-list"></div>
+      <div class="dialog-actions"><button id="cookieClose" type="button" class="quiet">Close</button></div>
+    </section>
+  </div>
+  <style>
+    .performance-dialog{max-height:92vh;overflow:auto}.performance-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}.performance-options input{margin-top:6px}.performance-point-heading,.performance-point-row{display:grid;grid-template-columns:minmax(110px,1fr) 90px 90px;gap:8px;align-items:center}.performance-point-heading{margin:8px 0 4px;color:#aaa;font-size:10px}.performance-point-list{display:grid;gap:5px;max-height:240px;overflow:auto;margin-bottom:14px}.performance-point-row span{overflow:hidden;text-overflow:ellipsis;font-size:10px}.performance-point-row input{width:100%;margin:0;padding:6px;font-size:10px}.performance-dataset-controls{display:flex;gap:8px;margin:6px 0}.performance-data-summary{color:#aaa;font-size:11px;margin:4px 0 10px}
+  </style>
+  <div id="runnerProgressBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="runnerProgressTitle">
+    <section class="dialog-card runner-progress">
+      <h2 id="runnerProgressTitle">Collection runner</h2>
+      <p id="runnerProgressSummary" role="status">Starting…</p>
+      <progress id="runnerProgress" max="1" value="0" aria-label="Completed requests"></progress>
+      <pre id="runnerProgressOutput" class="runner-progress-output"></pre>
+      <div class="dialog-actions"><button id="runnerPauseButton" type="button" class="quiet">Pause</button><button id="runnerStopButton" type="button" class="quiet">Stop</button></div>
+    </section>
+  </div>
+  <div id="flowCanvasBackdrop" class="dialog-backdrop flow-canvas-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="flowCanvasTitle">
+    <section class="flow-canvas-window">
+      <header class="flow-canvas-header"><div><h2 id="flowCanvasTitle">Flow graph</h2><p id="flowCanvasSubtitle">Nodes run along their connected ports</p></div><div class="flow-canvas-header-actions"><button id="flowCanvasAddRequest" type="button">＋ Request</button><button id="flowCanvasAddBranch" type="button">＋ Condition</button><button id="flowCanvasAddFor" type="button">＋ For Each</button><button id="flowCanvasAddRepeat" type="button">＋ Repeat</button><button id="flowCanvasAddCollect" type="button">＋ Collect</button><button id="flowCanvasAddTransform" type="button">＋ Create Variable</button><button id="flowCanvasAddGetVariable" type="button">＋ Get Variable</button><button id="flowCanvasAddOutput" type="button">＋ Output</button><button id="flowCanvasRun" type="button" class="primary">Run</button><button id="flowCanvasClose" type="button" class="quiet" aria-label="Close Flow canvas">×</button></div></header>
+      <div id="flowCanvas" class="flow-canvas" aria-live="polite"></div>
+    </section>
+  </div>
+  <div id="openapiImportBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="openapiImportTitle">
+    <section class="dialog-card">
+      <h2 id="openapiImportTitle">OpenAPI request body type</h2>
+      <p>Choose a preferred content type. Operations that do not offer it use JSON or their first available type.</p>
+      <label for="openapiContentTypeSelect">Preferred content type</label>
+      <select id="openapiContentTypeSelect"></select>
+      <div class="dialog-actions"><button id="openapiImportCancel" type="button" class="quiet">Cancel</button><button id="openapiImportConfirm" type="button" class="primary">Import API</button></div>
+    </section>
+  </div>
+  <div id="graphqlImportBackdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="graphqlImportTitle">
+    <section class="dialog-card">
+      <h2 id="graphqlImportTitle">GraphQL schema to Collection</h2>
+      <p>Schema conversion runs locally. Select the maximum object selection depth and whether deprecated fields are included.</p>
+      <label for="graphqlImportDepth">Selection depth (1–4)</label><input id="graphqlImportDepth" type="number" min="1" max="4" step="1" value="1">
+      <label class="runner-select-all"><input id="graphqlIncludeDeprecated" type="checkbox"> Include deprecated fields</label>
+      <label class="runner-select-all"><input id="graphqlOptimizeConversion" type="checkbox"> Optimize duplicate fragments</label>
+      <div class="dialog-actions"><button id="graphqlImportCancel" type="button" class="quiet">Cancel</button><button id="graphqlImportConfirm" type="button" class="primary">Generate Collection</button></div>
+    </section>
+  </div>
+  <script src="/mock-regex.js"></script>
+  <script src="/runner-data.js"></script>
+  <script src="/exchange.js"></script>
+  <script src="/curl.js"></script>
+  <script src="/workbench.js"></script>
+  <script src="/workspace-git.js"></script>
+  <script src="/performance-charts.js"></script>
+  <script src="/core.js"></script>
+  <script src="/editor.js"></script>
+  <script src="/auth.js"></script>
+  <script src="/mock-editor.js"></script>
+  <script src="/collections.js"></script>
+  <script src="/flow-canvas.js"></script>
+  <script src="/flow-graph.js"></script>
+  <script src="/flows.js"></script>
+  <script src="/response.js"></script>
+  <script src="/connections.js"></script>
+  <script src="/transfers.js"></script>
+  <script src="/cookie-editor.js"></script>
+  <script src="/runner.js"></script>
+  <script src="/performance.js"></script>
+  <script src="/mcp.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

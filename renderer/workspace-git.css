@@ -1,0 +1,60 @@
+#gitWorkspaceButton, #workspaceSyncStatus { display:flex; gap:6px; align-items:center; font-size:12px; }
+#gitWorkspaceButton { padding:5px 8px; border:1px solid #474747; margin:0 6px; }
+#gitWorkspaceButton svg { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.55; }
+#workspaceSyncStatus { min-width:0; background:transparent; border:none; margin:2px 6px 6px; padding:7px; color:var(--sub); text-align:left; }
+#workspaceSyncStatus:hover { background:#303030; }
+#workspaceSyncStatus span:last-child { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#workspaceSyncStatus .dot { flex:none; background:#6bdd9a; }
+#workspaceSyncStatus[data-state=busy] .dot { background:#74aef6; }
+#workspaceSyncStatus[data-state=error] .dot { background:#f79a8e; }
+#gitWorkspaceButton[data-state=conflict], #workspaceSyncStatus[data-state=conflict], #reviewWorkspaceConflicts { color:#ffe47e; background:#423622; border-color:#775728; }
+#workspaceSyncStatus[data-state=conflict] .dot { background:currentColor; }
+@media (max-width:1120px) { #gitWorkspaceLabel { display:none; } #gitWorkspaceButton { padding:5px; } }
+#workspaceGitBackdrop, #workspaceConflictBackdrop { z-index:20; }
+.repo-dialog { width:min(550px,94vw); max-height:94vh; overflow:auto; background:#242424; }
+.repo-row, .repo-modes, .repo-path, .diff-url, .diff-tabs { display:flex; align-items:center; gap:10px; }
+.repo-row> :first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.repo-row h2 { font-size:17px; margin:0; }
+.repo-close { font-size:19px; padding:2px 7px; background:none; border:0; color:var(--sub); }
+.repo-modes, .diff-tabs { border-bottom:1px solid #414141; gap:18px; margin:10px 0 13px; }
+.repo-modes button, .diff-tabs button { font-size:12px; background:none; border:none; border-radius:0; padding:9px 0; color:var(--sub); border-bottom:2px solid transparent; white-space:nowrap; }
+.repo-modes button[aria-pressed=true], .diff-tabs button[aria-pressed=true] { border-color:var(--accent); color:#fff; }
+.repo-modes button:hover, .diff-tabs button:hover { color:white; }
+.repo-dialog label, .repo-dialog input { display:block; font-size:12px; }
+.repo-path { align-items:baseline; }
+.repo-path input { min-width:0; flex:1; }
+.repo-path button { font-size:12px; }
+#repoCurrent { background:#1d1d1d; border:1px solid #414141; border-radius:6px; margin-bottom:16px; padding:10px 12px; line-height:1.7; font-size:12px; }
+#repoLocation, #repoLastSync { color:var(--sub); overflow-wrap:anywhere; }
+#reviewWorkspaceConflicts { width:100%; margin-top:10px; }
+.repo-dialog #repoDisclosure { padding:10px 12px; background:#2f2c27; color:#d5c7b1; border-radius:5px; margin:0 0 16px; }
+.repo-dialog .repo-error, .repo-error { color:#ffada2; font-size:12px; overflow-wrap:anywhere; }
+.repo-error:empty { margin:0; }
+#disconnectWorkspaceRemote { margin-right:auto; }
+.repo-comparison { width:96vw; height:93vh; border:1px solid #454545; box-shadow:0 10px 50px #0009; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; background:var(--surface); }
+.repo-comparison>header, .repo-comparison>footer { padding:14px 20px; background:#272727; }
+.repo-comparison>header h2 { margin-bottom:4px; }
+.repo-comparison .muted, #conflictSummary { font-size:12px; }
+#conflictList { width:min(40vw,480px); }
+#conflictSummary { padding:12px 20px; color:#ffe0a2; background:#342d22; overflow-wrap:anywhere; max-height:12vh; overflow:auto; }
+#conflictPanes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); min-height:0; flex:1; }
+.diff-pane { min-width:0; min-height:0; display:flex; flex-direction:column; padding:16px 18px; border-top:2px solid transparent; }
+.diff-pane+ .diff-pane { border-left:1px solid #444; }
+.diff-pane.selected { border-top-color:#6bdd9a; }
+.diff-pane .repo-row { margin-bottom:15px; }
+.diff-pane .repo-row strong { font-size:14px; }
+.diff-pane .repo-row small { display:block; font-size:11px; color:var(--sub); font-weight:400; margin-bottom:5px; }
+.diff-pane .repo-row button[aria-pressed=true] { color:#86e9b3; border-color:#367958; background:#244333; }
+.diff-url { gap:0; align-items:stretch; border-radius:6px; border:1px solid #434343; background:#2b2b2b; overflow:auto; flex:none; max-height:15vh; }
+.diff-url span { font-size:13px; padding:11px; overflow-wrap:anywhere; }
+.diff-url .method-tag { font-size:12px; border-right:1px solid #444; flex:none; }
+.diff-tabs { overflow-x:auto; margin:6px 0 12px; flex:none; gap:15px; }
+.diff-tabs .changed::after { content:'•'; margin-left:5px; color:#ffab65; }
+.diff-content { flex:1; min-height:0; overflow:auto; }
+.diff-content h3 { font-size:12px; margin:10px 0; font-weight:500; color:var(--sub); }
+.diff-value { font:12px/1.65 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 14px; border-radius:6px; border:1px solid #3b3b3b; background:#1d1d1d; padding:10px; min-height:42px; }
+.diff-pane mark { background:#71413c; color:#ffe9e6; border-radius:2px; }
+.diff-pane.remote mark { background:#1e5942; color:#d2fbe7; }
+.diff-pane .diff-url .changed { box-shadow:inset 0 -2px #f79a8e; }
+.diff-pane.remote .diff-url .changed { box-shadow:inset 0 -2px #6bdd9a; }
+.diff-pane .deleted { padding:30px; text-align:center; color:var(--sub); }
