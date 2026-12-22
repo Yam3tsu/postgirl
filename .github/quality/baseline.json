@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "thresholds": {
+    "complexity": 20,
+    "max-depth": 4,
+    "max-nested-callbacks": 3,
+    "max-params": 6,
+    "max-statements": 60,
+    "max-lines-per-function": 150,
+    "max-lines": 600
+  },
+  "files": {}
+}
